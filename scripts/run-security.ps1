@@ -22,11 +22,13 @@ function Invoke-Logged {
 $previousMetrics = $env:SEMGREP_SEND_METRICS
 $env:SEMGREP_SEND_METRICS = 'off'
 $semgrep = Invoke-Logged semgrep {
-    semgrep scan --config auto --config secure-v2/semgrep-rules --strict `
+    semgrep scan --config p/javascript --config secure-v2/semgrep-rules --strict `
         --exclude node_modules --exclude dist --exclude build --exclude '.*env*' `
         --json-output security-reports/semgrep/semgrep-report.json `
         --text-output security-reports/semgrep/semgrep-report.txt `
         secure-v2/frontend secure-v2/backend
+    if ($LASTEXITCODE -ne 0) { return }
+    python scripts/check-semgrep.py security-reports/semgrep/semgrep-report.json
 }
 $env:SEMGREP_SEND_METRICS = $previousMetrics
 $terraform = Invoke-Logged terraform { & "$PSScriptRoot/validate-terraform.ps1" }

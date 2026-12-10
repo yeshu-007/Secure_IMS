@@ -40,7 +40,11 @@ def docker(*args):
 
 def trivy(*args, mounts=()):
     bindings = [option for mount in mounts for option in ("--mount", mount)]
-    return docker("run", "--rm", "-v", "trivy-cache:/root/.cache/", *bindings, TRIVY, *args)
+    return docker(
+        "run", "--rm", "-v", "trivy-cache:/root/.cache/",
+        "-e", "TRIVY_DISABLE_TELEMETRY=true", "-e", "TRIVY_SKIP_VERSION_CHECK=true",
+        *bindings, TRIVY, *args,
+    )
 
 
 def sanitize(report):

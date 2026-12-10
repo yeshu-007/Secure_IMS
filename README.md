@@ -6,7 +6,7 @@ Inventory Management System with a React frontend, an Express API, and MongoDB. 
 
 Prerequisites are Git, Docker Desktop with Linux containers and Docker Compose, and a reachable development MongoDB database. Use Docker Desktop's regular PowerShell terminal for local execution.
 
-1. Copy `.env.example` to `.env`. Set `MONGO_URI` to your development database connection URI and `JWT_SECRET` to a long random value. Use a dedicated database and a least-privilege database user. With Atlas, allow connections from your machine's outbound IP. For MongoDB running on the Windows host, use `host.docker.internal` in the URI and ensure MongoDB accepts connections from Docker Desktop.
+1. Copy `.env.example` to `.env`. Set `MONGO_URI` to your development database connection URI. Generate `JWT_SECRET` with `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"` and keep it in your local `.env`. The API requires a secret of at least 32 bytes. Use a dedicated database and a least-privilege database user. With Atlas, allow connections from your machine's outbound IP. For MongoDB running on the Windows host, use `host.docker.internal` in the URI and ensure MongoDB accepts connections from Docker Desktop.
 2. Verify and start the project.
 
    ```powershell
@@ -33,7 +33,7 @@ To run container startup and all assessments from one PowerShell command, use:
 ./scripts/run-security.ps1
 ```
 
-The runner builds the app with a disposable MongoDB container on a private Compose network, runs Semgrep with automatic rule selection, ZAP passive baseline, TruffleHog, Trivy, and Terraform validation, and writes reports and execution logs under `security-reports/`. It continues after a failed tool and exits nonzero if a stage fails. The standard `compose.yml` startup still uses your configured database.
+The runner builds the app with a disposable MongoDB container on a private Compose network, runs Semgrep with JavaScript and project rules, ZAP passive baseline, TruffleHog, Trivy, and Terraform validation, and writes reports and execution logs under `security-reports/`. It continues after a failed tool and exits nonzero if a stage fails. The standard `compose.yml` startup still uses your configured database.
 
 [DevSecOps Security Pipeline](.github/workflows/security.yml) runs on push, pull request, and manual dispatch.
 
@@ -51,7 +51,7 @@ To run Semgrep locally from PowerShell with the Semgrep CLI installed:
 ```powershell
 New-Item -ItemType Directory -Force security-reports/semgrep | Out-Null
 $env:SEMGREP_SEND_METRICS = 'off'
-semgrep scan --config auto --config secure-v2/semgrep-rules --strict --exclude node_modules --exclude dist --exclude build --exclude '.*env*' --exclude package-lock.json --json-output security-reports/semgrep/semgrep-report.json --text-output security-reports/semgrep/semgrep-report.txt secure-v2/backend secure-v2/frontend
+semgrep scan --config p/javascript --config secure-v2/semgrep-rules --strict --exclude node_modules --exclude dist --exclude build --exclude '.*env*' --exclude package-lock.json --json-output security-reports/semgrep/semgrep-report.json --text-output security-reports/semgrep/semgrep-report.txt secure-v2/backend secure-v2/frontend
 ```
 
 Run the TruffleHog wrapper from Git Bash with Docker and Python 3 available. It retains detector metadata and discards raw values before writing reports.

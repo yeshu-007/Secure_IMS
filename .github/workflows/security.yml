@@ -22,30 +22,24 @@ jobs:
           python-version: "3.12"
       - run: python -m pip install semgrep
       - name: Scan application source
+        shell: bash
         env:
           SEMGREP_SEND_METRICS: "off"
         run: |
           mkdir -p security-reports/semgrep
-          semgrep scan --config auto --config secure-v2/semgrep-rules \
+          # Auto configuration requires metrics. Load the JavaScript pack explicitly.
+          semgrep scan --config p/javascript --config secure-v2/semgrep-rules \
             --strict --exclude node_modules --exclude dist \
             --exclude build --exclude '.*env*' --exclude package-lock.json \
             --json-output security-reports/semgrep/semgrep-report.json \
             --text-output security-reports/semgrep/semgrep-report.txt \
-            secure-v2/backend secure-v2/frontend
-          python - <<'PY'
-          import json
-          from pathlib import Path
-          report = json.loads(Path("security-reports/semgrep/semgrep-report.json").read_text())
-          blocking = sum(result["extra"]["severity"] in {"ERROR", "HIGH", "CRITICAL"}
-                         for result in report["results"])
-          print(f"Semgrep findings: {len(report['results'])}; blocking: {blocking}")
-          raise SystemExit(bool(blocking))
-          PY
+            secure-v2/backend secure-v2/frontend 2>&1 | tee security-reports/semgrep/semgrep-execution.txt
+          python scripts/check-semgrep.py security-reports/semgrep/semgrep-report.json
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: semgrep-report
-          path: ./security-*/semgrep/semgrep-report.*
+          path: ./security-*/semgrep/semgrep-*
           if-no-files-found: error
 
   trufflehog:

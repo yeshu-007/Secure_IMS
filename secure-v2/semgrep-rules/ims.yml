@@ -8,4 +8,4 @@ rules:
     languages: [javascript]
     severity: ERROR
     message: Enforce ownership.
-    pattern: Product.findOneAndUpdate({_id: req.params.id}, ...)
+    pattern: 'Product.findOneAndUpdate({_id: req.params.id}, ...)'

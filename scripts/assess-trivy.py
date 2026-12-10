@@ -1,4 +1,5 @@
 """Export the Compose images and generate sanitized Trivy evidence from Docker."""
+import argparse
 import csv
 import json
 import subprocess
@@ -137,6 +138,12 @@ def scan(name, archive_dir):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--include-database", action="store_true", help="Scan the disposable assessment MongoDB image.")
+    args = parser.parse_args()
+    if args.include_database:
+        IMAGES["database"] = ("mongo:7", "mongo:7")
+        TARGETS["database"] = "Database image"
     REPORTS.mkdir(parents=True, exist_ok=True)
     for filename in [
         *(f"{name}.{extension}" for name in TARGETS for extension in ("json", "txt")),
@@ -207,7 +214,8 @@ def main():
             f"**Inventory Management System | {date.today().isoformat()}**",
             "## Objective and scope",
             "Assess known image and dependency vulnerabilities and filesystem secrets and misconfigurations. "
-            "The app uses an external MongoDB instance for Compose.",
+            + ("The scan includes the disposable MongoDB image." if args.include_database
+               else "The standard Compose stack connects to an external MongoDB instance."),
             "## Assessment environment",
             "\n".join(f"- {item}" for item in [*versions, *scope]) or "Version or image metadata unavailable.",
             "## Vulnerability summary",
@@ -224,7 +232,7 @@ def main():
             "\n".join(extras) or "Filesystem assessment incomplete.",
             "## Risk assessment and residual risk",
             "Severity and vendor CVSS describe the advisory. Likelihood and impact depend on runtime exposure and package use, "
-            "which this scan does not measure. The database is outside the assessed Compose images.",
+            "which this scan does not measure.",
             "## Evidence",
             "[Vulnerability summary](vulnerability-summary.csv) and [vulnerability details](vulnerability-details.csv).",
             "\n".join(

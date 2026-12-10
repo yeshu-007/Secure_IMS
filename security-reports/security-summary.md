@@ -5,11 +5,11 @@ Assessment date **10 December 2026**. Repository **yeshu-007/Secure_IMS**. The c
 | Implementation | Status | Evidence | Findings or remaining issues |
 | --- | --- | --- | --- |
 | Docker Compose (A1) | Configured. Compose interpolation passed. Runtime blocked. | [Compose configuration](../compose.yml), [execution output](docker/execution.txt) | Docker Desktop's Linux engine denied access. Container startup, database connectivity, and inventory operations remain unverified. |
-| GitHub Actions | Configured. YAML, trigger names, report upload conditions, and gate dependencies parsed locally. | [Workflow](../.github/workflows/security.yml), [local workflow check](github-actions/workflow-check.txt) | GitHub returned no push workflow runs for the checked-out commit. The new workflow is local and awaits its first GitHub run. |
-| Semgrep | Configured. Local scan blocked. | [Execution output](semgrep/execution.txt) | The Semgrep executable failed to open a socket. Findings unavailable. |
-| OWASP ZAP | Configured for a passive, unauthenticated baseline. Local startup blocked. | [Baseline rules](../.github/zap-baseline.conf), [execution output](zap/execution.txt) | Docker denied access before the scanner started. Findings unavailable. |
-| TruffleHog | Configured for source and history. Local startup blocked. | [Scan wrapper](../scripts/scan-secrets.sh), [execution output](trufflehog/execution.txt) | Docker denied access before the scanner started. Findings unavailable. |
-| Trivy (A2) | Assessment attempted. All three targets incomplete. | [A2 execution status](trivy/assessment-report.md) | Docker blocked image access and Trivy startup. Frontend, backend, and filesystem counts and CSVs are unavailable. |
+| GitHub Actions | Remote run completed. Final gate failed. | [Run 48473940892](https://github.com/yeshu-007/Secure_IMS/actions/runs/48473940892), [local workflow check](github-actions/workflow-check.txt) | Semgrep failed on an invalid YAML rule. The rule is fixed locally and awaits a new GitHub run. |
+| Semgrep | GitHub scan failed before analysis. Local scan blocked. | [GitHub evidence](github-actions/run-48473940892/semgrep.txt), [local execution](semgrep/execution.txt) | The custom rule is now valid YAML. The local runtime failed to open a socket. Findings remain unavailable. |
+| OWASP ZAP | GitHub passive baseline passed. Local startup blocked. | [GitHub evidence](github-actions/run-48473940892/zap.txt), [local execution](zap/execution.txt) | 0 High-risk alerts and 4 warning categories in the GitHub scan. |
+| TruffleHog | GitHub source and history scan passed. Local startup blocked. | [GitHub evidence](github-actions/run-48473940892/trufflehog.txt), [local execution](trufflehog/execution.txt) | 0 verified secret findings in the GitHub scan. |
+| Trivy (A2) | Automated assessment attempted. Scan targets incomplete. | [A2 Word report](trivy/A2_Trivy_Report.docx), [Trivy execution](trivy/execution.txt) | Docker blocked image access and Trivy startup. Frontend, backend, assessment database, and filesystem counts and CSVs are unavailable. |
 | Terraform (A3) | Fourteen AWS resource declarations. Formatting passed. Provider-backed validation failed. | [Validation JSON](terraform/validation.json), [providers](terraform/providers.txt), [version](terraform/version.txt), [resource inventory](../README.md#terraform-configuration-and-validation-a3) | Registry DNS resolution prevented provider installation. Terraform reported `valid: false`, one missing-provider error, and zero warnings. |
 
 ## Tools and configuration
@@ -24,4 +24,4 @@ npm registry DNS resolution prevented lockfile generation. Until reviewed lockfi
 
 - In a PowerShell session with Docker Desktop access, run the Compose startup and inventory smoke test. Then run the Trivy assessment and confirm the generated CSV totals against the actual JSON.
 - With DNS access to the Terraform registry and provider downloads, rerun the validation script and retain the resulting lockfile.
-- After review and an authorized push, verify all four Actions jobs and download the scanner artifacts. Treat each unresolved scan as pending evidence.
+- Re-run Actions on the fixed Semgrep rule after an authorized push. All three original scanner artifacts are available from [run 48473940892](https://github.com/yeshu-007/Secure_IMS/actions/runs/48473940892). DNS blocked copying the artifact ZIP files to this workspace, so the local evidence contains relevant job log lines.

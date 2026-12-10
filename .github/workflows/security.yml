@@ -1,0 +1,126 @@
+name: DevSecOps Security Pipeline
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  semgrep:
+    name: Semgrep SAST
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: python -m pip install semgrep
+      - name: Scan application source
+        env:
+          SEMGREP_SEND_METRICS: "off"
+        run: |
+          mkdir -p security-reports/semgrep
+          semgrep scan --config p/javascript --config secure-v2/semgrep-rules \
+            --strict --exclude node_modules --exclude dist \
+            --exclude build --exclude '.*env*' --exclude package-lock.json \
+            --json-output security-reports/semgrep/semgrep-report.json \
+            --text-output security-reports/semgrep/semgrep-report.txt \
+            secure-v2/backend secure-v2/frontend
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          report = json.loads(Path("security-reports/semgrep/semgrep-report.json").read_text())
+          blocking = sum(result["extra"]["severity"] in {"ERROR", "HIGH", "CRITICAL"}
+                         for result in report["results"])
+          print(f"Semgrep findings: {len(report['results'])}; blocking: {blocking}")
+          raise SystemExit(bool(blocking))
+          PY
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: semgrep-report
+          path: ./security-*/semgrep/semgrep-report.*
+          if-no-files-found: error
+
+  trufflehog:
+    name: TruffleHog secret scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scan source and history with verified detectors
+        shell: bash
+        run: bash scripts/scan-secrets.sh
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: trufflehog-report
+          path: ./security-*/trufflehog/trufflehog-report.json
+          if-no-files-found: error
+
+  zap:
+    name: OWASP ZAP passive baseline
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      mongo:
+        image: mongo:7
+        ports:
+          - 127.0.0.1:27017:27017
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.adminCommand({ping:1})'"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+      - name: Install dependencies and build frontend
+        env:
+          VITE_API_URL: /api
+        run: |
+          for component in frontend backend; do
+            (
+              cd "secure-v2/$component"
+              if [ -f package-lock.json ]; then npm ci; else npm install --no-audit --no-fund; fi
+            )
+          done
+          npm --prefix secure-v2/frontend run build
+      - name: Run passive assessment against the local test app
+        run: bash scripts/scan-zap.sh
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: zap-report
+          path: ./security-*/zap/zap-report.*
+          if-no-files-found: error
+
+  security-gate:
+    name: Final Security Gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: always()
+    needs: [semgrep, trufflehog, zap]
+    steps:
+      - name: Require each scanner to succeed
+        env:
+          SEMGREP_RESULT: ${{ needs.semgrep.result }}
+          TRUFFLEHOG_RESULT: ${{ needs.trufflehog.result }}
+          ZAP_RESULT: ${{ needs.zap.result }}
+        run: |
+          printf '| Security job | Result |\n| --- | --- |\n| Semgrep | %s |\n| TruffleHog | %s |\n| ZAP | %s |\n' \
+            "$SEMGREP_RESULT" "$TRUFFLEHOG_RESULT" "$ZAP_RESULT" >> "$GITHUB_STEP_SUMMARY"
+          [[ "$SEMGREP_RESULT" == success && "$TRUFFLEHOG_RESULT" == success && "$ZAP_RESULT" == success ]]

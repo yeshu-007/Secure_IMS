@@ -1,0 +1,11 @@
+rules:
+  - id: ims-direct-body-create
+    languages: [javascript]
+    severity: WARNING
+    message: Validate and allowlist fields.
+    pattern: Product.create(req.body)
+  - id: ims-unscoped-update
+    languages: [javascript]
+    severity: ERROR
+    message: Enforce ownership.
+    pattern: Product.findOneAndUpdate({_id: req.params.id}, ...)

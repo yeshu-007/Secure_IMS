@@ -1,0 +1,5 @@
+detectors:
+  - name: ims-classroom-token
+    keywords: [IMS-LAB-]
+    regex:
+      token: 'IMS-LAB-[A-F0-9]{16}'

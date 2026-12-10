@@ -1,0 +1,17 @@
+{
+  "name": "ims-secure-v2-backend",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "mongoose": "^8.9.0",
+    "bcryptjs": "^2.4.3",
+    "jsonwebtoken": "^9.0.2",
+    "helmet": "^8.0.0",
+    "dotenv": "^16.4.7",
+    "cors": "^2.8.5"
+  }
+}

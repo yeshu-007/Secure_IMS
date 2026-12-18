@@ -73,7 +73,11 @@ To run Semgrep locally from PowerShell with the Semgrep CLI installed:
 ```powershell
 New-Item -ItemType Directory -Force security-reports/after/semgrep | Out-Null
 $env:SEMGREP_SEND_METRICS = 'off'
+<<<<<<< HEAD
 semgrep scan --config p/javascript --config secure-v2/semgrep-rules --strict --exclude node_modules --exclude dist --exclude build --exclude '.*env*' --exclude package-lock.json --json-output security-reports/after/semgrep/semgrep-report.json --text-output security-reports/after/semgrep/semgrep-report.txt secure-v2/backend secure-v2/frontend
+=======
+semgrep scan --config p/javascript --config secure-v2/semgrep-rules --strict --exclude node_modules --exclude dist --exclude build --exclude '.*env*' --exclude package-lock.json --json-output security-reports/semgrep/semgrep-report.json --text-output security-reports/semgrep/semgrep-report.txt secure-v2/backend secure-v2/frontend
+>>>>>>> 4f202ea3bf6269ea6c6940dc3abfea6aa4458f4d
 ```
 
 Run the TruffleHog wrapper from Git Bash with Docker and Python 3 available. It retains detector metadata and discards raw values before writing reports.

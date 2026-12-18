@@ -26,20 +26,35 @@ jobs:
         env:
           SEMGREP_SEND_METRICS: "off"
         run: |
+<<<<<<< HEAD
           mkdir -p security-reports/after/semgrep
+=======
+          mkdir -p security-reports/semgrep
+>>>>>>> 4f202ea3bf6269ea6c6940dc3abfea6aa4458f4d
           # Auto configuration requires metrics. Load the JavaScript pack explicitly.
           semgrep scan --config p/javascript --config secure-v2/semgrep-rules \
             --strict --exclude node_modules --exclude dist \
             --exclude build --exclude '.*env*' --exclude package-lock.json \
+<<<<<<< HEAD
             --json-output security-reports/after/semgrep/semgrep-report.json \
             --text-output security-reports/after/semgrep/semgrep-report.txt \
             secure-v2/backend secure-v2/frontend 2>&1 | tee security-reports/after/semgrep/semgrep-execution.txt
           python scripts/check-semgrep.py security-reports/after/semgrep/semgrep-report.json
+=======
+            --json-output security-reports/semgrep/semgrep-report.json \
+            --text-output security-reports/semgrep/semgrep-report.txt \
+            secure-v2/backend secure-v2/frontend 2>&1 | tee security-reports/semgrep/semgrep-execution.txt
+          python scripts/check-semgrep.py security-reports/semgrep/semgrep-report.json
+>>>>>>> 4f202ea3bf6269ea6c6940dc3abfea6aa4458f4d
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: semgrep-report
+<<<<<<< HEAD
           path: ./security-*/after/semgrep/semgrep-*
+=======
+          path: ./security-*/semgrep/semgrep-*
+>>>>>>> 4f202ea3bf6269ea6c6940dc3abfea6aa4458f4d
           if-no-files-found: error
 
   trufflehog:

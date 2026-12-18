@@ -8,16 +8,10 @@ app.use('/api', (req, res, next) => {
   next();
 });
 app.use(express.json());
-<<<<<<< HEAD
 const jwtSecret = readSecret('JWT_SECRET');
 const mongoUri = readSecret('MONGO_URI');
 if (Buffer.byteLength(jwtSecret, 'utf8') < 32) {
   throw new Error('Use a randomly generated JWT secret of at least 32 bytes');
-=======
-const jwtSecret = process.env.JWT_SECRET;
-if (!jwtSecret || Buffer.byteLength(jwtSecret, 'utf8') < 32 || !process.env.MONGO_URI) {
-  throw new Error('Set MONGO_URI and a randomly generated JWT_SECRET of at least 32 bytes');
->>>>>>> 4f202ea3bf6269ea6c6940dc3abfea6aa4458f4d
 }
 const User=mongoose.model('User',new mongoose.Schema({email:{type:String,unique:true},password:String}));
 const Product=mongoose.model('Product',new mongoose.Schema({name:String,sku:String,category:String,supplier:String,quantity:Number,price:Number,createdBy:mongoose.Schema.Types.ObjectId},{timestamps:true}));
@@ -47,14 +41,10 @@ app.post('/api/register', wrap(async (req, res) => {
   res.status(201).json({ok: true});
 }));
 app.post('/api/login',wrap(async(req,res)=>{const {email,password}=req.body??{};if(typeof email!=='string'||typeof password!=='string')return res.status(400).json({error:'Invalid login'});const u=await User.findOne({email});if(!u||!await bcrypt.compare(password,u.password))return res.status(401).json({error:'Invalid login'});res.json({token:jwt.sign({sub:String(u._id)},jwtSecret,{expiresIn:'1h',algorithm:'HS256'})})}));
-<<<<<<< HEAD
 app.get('/api/health', (req, res) => {
   const connected = mongoose.connection.readyState === 1;
   res.status(connected ? 200 : 503).json({status: connected ? 'ok' : 'unavailable'});
 });
-=======
-app.get('/api/health',(req,res)=>res.json({status:'ok'}));
->>>>>>> 4f202ea3bf6269ea6c6940dc3abfea6aa4458f4d
 app.get('/api/products',auth,wrap(async(req,res)=>res.json(await Product.find({createdBy:req.user}))));
 app.post('/api/products',auth,wrap(async(req,res)=>res.status(201).json(await Product.create({...fields(req.body),createdBy:req.user}))));
 app.get('/api/products/:id',auth,wrap(async(req,res)=>{const x=await Product.findOne({_id:req.params.id,createdBy:req.user});if(!x)return res.status(404).json({error:'Not found'});res.json(x)}));

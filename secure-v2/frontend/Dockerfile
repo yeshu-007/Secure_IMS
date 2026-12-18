@@ -1,12 +1,12 @@
 FROM node:22-bookworm-slim AS build
 WORKDIR /app
-COPY package*.json ./
-RUN if [ -f package-lock.json ]; then npm ci; else npm install --no-audit --no-fund; fi
-COPY . .
-ENV VITE_API_URL=/api
+COPY package.json package-lock.json ./
+RUN npm ci
+COPY index.html src.jsx vite.config.js ./
 RUN npm run build
 
 FROM nginxinc/nginx-unprivileged:stable-alpine
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /app/dist /usr/share/nginx/html
+USER 101:101
 EXPOSE 8080

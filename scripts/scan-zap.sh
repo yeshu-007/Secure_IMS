@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-reports=security-reports/zap
+reports=security-reports/after/zap
 temporary=$(mktemp -d)
 mkdir -p "$reports"
 rm -f "$reports/zap-report.html" "$reports/zap-report.json" "$reports/zap-report.md"

@@ -1,16 +1,18 @@
-# Secure IMS security assessment
+# Historical Secure IMS assessment
+
+See [the updated comparison](before-after.md) for current local checks and the saved AWS exports.
 
 Assessment date **10 December 2026**. Repository **yeshu-007/Secure_IMS**. The checked-out application is the Inventory Management System in `secure-v2/`.
 
 | Implementation | Status | Evidence | Findings or remaining issues |
 | --- | --- | --- | --- |
-| Docker Compose (A1) | Configured. Compose interpolation passed. Runtime blocked. | [Compose configuration](../compose.yml), [execution output](docker/execution.txt) | Docker Desktop's Linux engine denied access. Container startup, database connectivity, and inventory operations remain unverified. |
-| GitHub Actions | Remote run completed. Final gate failed. | [Run 48473940892](https://github.com/yeshu-007/Secure_IMS/actions/runs/48473940892), [local workflow check](github-actions/workflow-check.txt) | Semgrep failed on an invalid YAML rule. The rule is fixed locally and awaits a new GitHub run. |
-| Semgrep | GitHub scan failed before analysis. Local scan blocked. | [GitHub evidence](github-actions/run-48473940892/semgrep.txt), [local execution](semgrep/execution.txt) | The custom rule is now valid YAML. The local runtime failed to open a socket. Findings remain unavailable. |
-| OWASP ZAP | GitHub passive baseline passed. Local startup blocked. | [GitHub evidence](github-actions/run-48473940892/zap.txt), [local execution](zap/execution.txt) | 0 High-risk alerts and 4 warning categories in the GitHub scan. |
-| TruffleHog | GitHub source and history scan passed. Local startup blocked. | [GitHub evidence](github-actions/run-48473940892/trufflehog.txt), [local execution](trufflehog/execution.txt) | 0 verified secret findings in the GitHub scan. |
-| Trivy (A2) | Automated assessment attempted. Scan targets incomplete. | [A2 Word report](trivy/A2_Trivy_Report.docx), [Trivy execution](trivy/execution.txt) | Docker blocked image access and Trivy startup. Frontend, backend, assessment database, and filesystem counts and CSVs are unavailable. |
-| Terraform (A3) | Fourteen AWS resource declarations. Formatting passed. Provider-backed validation failed. | [Validation JSON](terraform/validation.json), [providers](terraform/providers.txt), [version](terraform/version.txt), [resource inventory](../README.md#terraform-configuration-and-validation-a3) | Registry DNS resolution prevented provider installation. Terraform reported `valid: false`, one missing-provider error, and zero warnings. |
+| Docker Compose (A1) | Configured. Compose interpolation passed. Runtime blocked. | [Compose configuration](../compose.yml), [execution output](before/docker/execution.txt) | Docker Desktop's Linux engine denied access. Container startup, database connectivity, and inventory operations remain unverified. |
+| GitHub Actions | Remote run completed. Final gate failed. | [Run 48473940892](https://github.com/yeshu-007/Secure_IMS/actions/runs/48473940892), [local workflow check](after/github-actions/legacy/workflow-check.txt) | Semgrep failed on an invalid YAML rule. The rule is fixed locally and awaits a new GitHub run. |
+| Semgrep | GitHub scan failed before analysis. Local scan blocked. | [GitHub evidence](before/github-actions/run-48473940892/semgrep.txt), [local execution](before/semgrep/execution.txt) | The custom rule is now valid YAML. The local runtime failed to open a socket. Findings remain unavailable. |
+| OWASP ZAP | GitHub passive baseline passed. Local startup blocked. | [GitHub evidence](before/github-actions/run-48473940892/zap.txt), [local execution](before/zap/execution.txt) | 0 High-risk alerts and 4 warning categories in the GitHub scan. |
+| TruffleHog | GitHub source and history scan passed. Local startup blocked. | [GitHub evidence](before/github-actions/run-48473940892/trufflehog.txt), [local execution](before/trufflehog/execution.txt) | 0 verified secret findings in the GitHub scan. |
+| Trivy (A2) | Automated assessment attempted. Scan targets incomplete. | [A2 Word report](before/trivy/A2_Trivy_Report.docx), [Trivy execution](before/trivy/execution.txt) | Docker blocked image access and Trivy startup. Frontend, backend, assessment database, and filesystem counts and CSVs are unavailable. |
+| Terraform (A3) | Fourteen AWS resource declarations. Formatting passed. Provider-backed validation failed. | [Validation JSON](after/terraform/legacy/validation.json), [providers](after/terraform/legacy/providers.txt), [version](after/terraform/legacy/version.txt), [resource inventory](../README.md#terraform-configuration-and-validation-a3) | Registry DNS resolution prevented provider installation. Terraform reported `valid: false`, one missing-provider error, and zero warnings. |
 
 ## Tools and configuration
 

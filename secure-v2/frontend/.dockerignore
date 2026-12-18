@@ -1,6 +1,8 @@
-node_modules
-dist
-build
-.env*
-.git
-*.log
+# Only send the files used by this Dockerfile.
+**
+!package.json
+!package-lock.json
+!index.html
+!src.jsx
+!vite.config.js
+!nginx.conf

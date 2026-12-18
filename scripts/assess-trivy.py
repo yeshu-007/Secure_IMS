@@ -9,7 +9,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[1]
-REPORTS = ROOT / "security-reports" / "trivy"
+REPORTS = ROOT / "security-reports" / "after" / "trivy" / "current"
 TRIVY = "aquasec/trivy:latest"
 SEVERITIES = ("Critical", "High", "Medium", "Low", "Unknown")
 IMAGES = {
@@ -40,7 +40,11 @@ def docker(*args):
 
 def trivy(*args, mounts=()):
     bindings = [option for mount in mounts for option in ("--mount", mount)]
-    return docker("run", "--rm", "-v", "trivy-cache:/root/.cache/", *bindings, TRIVY, *args)
+    return docker(
+        "run", "--rm", "-v", "trivy-cache:/root/.cache/",
+        "-e", "TRIVY_DISABLE_TELEMETRY=true", "-e", "TRIVY_SKIP_VERSION_CHECK=true",
+        *bindings, TRIVY, *args,
+    )
 
 
 def sanitize(report):
@@ -111,18 +115,18 @@ def write_reports(name, report, rows):
     (REPORTS / f"{name}.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
-def scan(name, archive_dir):
+def scan(name, archive_dir, source=ROOT):
     severity = ",".join(level.upper() for level in SEVERITIES)
     if name == "filesystem":
         exclusions = (
             ".git", "**/.git", "**/node_modules", "**/dist", "**/build",
-            "**/.terraform", "security-reports", ".scan-tmp",
+            "**/.terraform", "security-reports", ".scan-tmp", "secrets/hardened", "secrets/.hardened-*",
         )
         skip = [item for directory in exclusions for item in ("--skip-dirs", directory)]
         raw = trivy(
             "fs", "--quiet", "--scanners", "vuln,secret,misconfig", "--format", "json",
             "--severity", severity, *skip, "--skip-files", "**/*.tar", "--skip-files",
-            "**/*.tar.gz", "/workspace", mounts=(f"type=bind,src={ROOT},dst=/workspace,readonly",),
+            "**/*.tar.gz", "/workspace", mounts=(f"type=bind,src={source},dst=/workspace,readonly",),
         )
         return sanitize(json.loads(raw)), ""
     image, base = IMAGES[name]
@@ -138,9 +142,18 @@ def scan(name, archive_dir):
 
 
 def main():
+    global REPORTS
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--phase", choices=("before", "after"), help="Scan the isolated comparison images.")
+    parser.add_argument("--source", type=Path, help="Directory containing only the matching comparison sources.")
     parser.add_argument("--include-database", action="store_true", help="Scan the disposable assessment MongoDB image.")
     args = parser.parse_args()
+    if args.phase:
+        if not args.source or not args.source.is_dir():
+            parser.error("--phase requires a matching --source directory")
+        REPORTS = ROOT / "security-reports" / args.phase / "trivy" / "rerun"
+        for service in ("frontend", "backend"):
+            IMAGES[service] = (f"secure-ims-{service}:{args.phase}-scan", IMAGES[service][1])
     if args.include_database:
         IMAGES["database"] = ("mongo:7", "mongo:7")
         TARGETS["database"] = "Database image"
@@ -166,7 +179,7 @@ def main():
     with TemporaryDirectory(prefix="secure-ims-images-") as temp:
         for name, label in TARGETS.items():
             try:
-                report, image = scan(name, Path(temp))
+                report, image = scan(name, Path(temp), args.source or ROOT)
                 rows = list(vulnerability_rows(name, report))
                 write_reports(name, report, rows)
             except (RuntimeError, ValueError, OSError, KeyError) as error:

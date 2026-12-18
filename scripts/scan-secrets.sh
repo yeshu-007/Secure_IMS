@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-reports=security-reports/trufflehog
+reports=security-reports/after/trufflehog
 mkdir -p "$reports"
 rm -f "$reports/trufflehog-report.json"
 temp_dir=$(mktemp -d)

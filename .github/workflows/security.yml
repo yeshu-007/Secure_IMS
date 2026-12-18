@@ -22,30 +22,24 @@ jobs:
           python-version: "3.12"
       - run: python -m pip install semgrep
       - name: Scan application source
+        shell: bash
         env:
           SEMGREP_SEND_METRICS: "off"
         run: |
-          mkdir -p security-reports/semgrep
-          semgrep scan --config auto --config secure-v2/semgrep-rules \
+          mkdir -p security-reports/after/semgrep
+          # Auto configuration requires metrics. Load the JavaScript pack explicitly.
+          semgrep scan --config p/javascript --config secure-v2/semgrep-rules \
             --strict --exclude node_modules --exclude dist \
             --exclude build --exclude '.*env*' --exclude package-lock.json \
-            --json-output security-reports/semgrep/semgrep-report.json \
-            --text-output security-reports/semgrep/semgrep-report.txt \
-            secure-v2/backend secure-v2/frontend
-          python - <<'PY'
-          import json
-          from pathlib import Path
-          report = json.loads(Path("security-reports/semgrep/semgrep-report.json").read_text())
-          blocking = sum(result["extra"]["severity"] in {"ERROR", "HIGH", "CRITICAL"}
-                         for result in report["results"])
-          print(f"Semgrep findings: {len(report['results'])}; blocking: {blocking}")
-          raise SystemExit(bool(blocking))
-          PY
+            --json-output security-reports/after/semgrep/semgrep-report.json \
+            --text-output security-reports/after/semgrep/semgrep-report.txt \
+            secure-v2/backend secure-v2/frontend 2>&1 | tee security-reports/after/semgrep/semgrep-execution.txt
+          python scripts/check-semgrep.py security-reports/after/semgrep/semgrep-report.json
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: semgrep-report
-          path: ./security-*/semgrep/semgrep-report.*
+          path: ./security-*/after/semgrep/semgrep-*
           if-no-files-found: error
 
   trufflehog:
@@ -64,7 +58,7 @@ jobs:
         if: always()
         with:
           name: trufflehog-report
-          path: ./security-*/trufflehog/trufflehog-report.json
+          path: ./security-*/after/trufflehog/trufflehog-report.json
           if-no-files-found: error
 
   zap:
@@ -105,22 +99,188 @@ jobs:
         if: always()
         with:
           name: zap-report
-          path: ./security-*/zap/zap-report.*
+          path: ./security-*/after/zap/zap-report.*
+          if-no-files-found: error
+
+  docker-build:
+    name: Trivy images and SBOMs
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: |
+          docker compose version
+          docker compose -f compose.hardened.yml config --quiet
+          for service in backend frontend; do
+            docker build -t "ims-$service:$GITHUB_SHA" "secure-v2/$service"
+          done
+      - uses: aquasecurity/setup-trivy@e07451d2e059ed86c2870430ea286b3a9e0bf241
+        with:
+          version: v0.77.0
+      - name: Scan both images and inventory packages before gating
+        shell: bash
+        run: |
+          out=security-reports/after/trivy
+          mkdir -p "$out"
+          status=0
+          for service in backend frontend; do
+            image="ims-$service:$GITHUB_SHA"
+            trivy image --scanners vuln --severity HIGH,CRITICAL --format json \
+              --output "$out/$service-trivy.json" --exit-code 1 "$image" || status=1
+            trivy image --format cyclonedx --output "$out/$service-sbom.json" "$image" || status=1
+          done
+          exit "$status"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: trivy-image-reports
+          path: security-reports/after/trivy/
+          if-no-files-found: error
+      - name: Export assessed images for publishing
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.PUBLISH_IMAGES == 'true'
+        shell: bash
+        run: docker save "ims-backend:$GITHUB_SHA" "ims-frontend:$GITHUB_SHA" | gzip > ims-images.tar.gz
+      - uses: actions/upload-artifact@v7
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.PUBLISH_IMAGES == 'true'
+        with:
+          name: assessed-docker-images
+          path: ims-images.tar.gz
+          retention-days: 1
+          if-no-files-found: error
+
+  terraform-security:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python -m pip install checkov==3.4.15
+      - name: Compare both Terraform versions and enforce the remediated checks
+        shell: bash
+        run: |
+          for phase in before after; do
+            out="security-reports/$phase/checkov"
+            mkdir -p "$out"
+            status=0
+            checkov -d "infrastructure/$phase" --framework terraform --skip-download -o json > "$out/checkov.json" || status=$?
+            test -s "$out/checkov.json"
+            jq -e '.summary | .resource_count > 0 and .parsing_errors == 0' "$out/checkov.json"
+            if [[ "$phase" == after ]]; then
+              jq -e '.summary.failed == 0' "$out/checkov.json"
+              exit "$status"
+            fi
+            [[ "$status" == 0 || "$status" == 1 ]]
+          done
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: checkov-terraform-report
+          path: security-reports/*/checkov/checkov.json
+          if-no-files-found: error
+
+  kubernetes-security:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - id: manifests
+        run: |
+          mkdir -p security-reports/after/kubernetes
+          if [[ -n "${{ hashFiles('k8s/**/*.yaml', 'k8s/**/*.yml', 'k8s/**/*.json') }}" ]]; then
+            echo 'found=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'Kubernetes scan skipped. No manifests in k8s/.' | tee -a "$GITHUB_STEP_SUMMARY" security-reports/after/kubernetes/status.txt
+          fi
+      - uses: aquasecurity/setup-trivy@e07451d2e059ed86c2870430ea286b3a9e0bf241
+        if: steps.manifests.outputs.found == 'true'
+        with:
+          version: v0.77.0
+      - if: steps.manifests.outputs.found == 'true'
+        run: trivy config --severity HIGH,CRITICAL --format json --exit-code 1 --output security-reports/after/kubernetes/k8s.json k8s
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: kubernetes-security-report
+          path: security-reports/after/kubernetes/
           if-no-files-found: error
 
   security-gate:
     name: Final Security Gate
     runs-on: ubuntu-latest
-    timeout-minutes: 5
     if: always()
-    needs: [semgrep, trufflehog, zap]
+    needs: [semgrep, trufflehog, zap, docker-build, terraform-security, kubernetes-security]
     steps:
-      - name: Require each scanner to succeed
+      - name: Require all jobs to succeed
         env:
-          SEMGREP_RESULT: ${{ needs.semgrep.result }}
-          TRUFFLEHOG_RESULT: ${{ needs.trufflehog.result }}
-          ZAP_RESULT: ${{ needs.zap.result }}
+          JOB_RESULTS: ${{ toJSON(needs) }}
         run: |
-          printf '| Security job | Result |\n| --- | --- |\n| Semgrep | %s |\n| TruffleHog | %s |\n| ZAP | %s |\n' \
-            "$SEMGREP_RESULT" "$TRUFFLEHOG_RESULT" "$ZAP_RESULT" >> "$GITHUB_STEP_SUMMARY"
-          [[ "$SEMGREP_RESULT" == success && "$TRUFFLEHOG_RESULT" == success && "$ZAP_RESULT" == success ]]
+          python3 - <<'PY'
+          import json, os
+          jobs = json.loads(os.environ["JOB_RESULTS"])
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+              for name, job in jobs.items():
+                  print(f"- {name} — {job['result']}", file=summary)
+          raise SystemExit(any(job["result"] != "success" for job in jobs.values()))
+          PY
+
+  publish:
+    runs-on: ubuntu-latest
+    needs: security-gate
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.PUBLISH_IMAGES == 'true'
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: assessed-docker-images
+          path: images
+      - run: |
+          gunzip -c images/ims-images.tar.gz | docker load
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - run: |
+          OWNER="${GITHUB_REPOSITORY_OWNER,,}"
+          for service in backend frontend; do
+            docker tag ims-$service:${{ github.sha }} ghcr.io/$OWNER/ims-$service:${{ github.sha }}
+            docker push ghcr.io/$OWNER/ims-$service:${{ github.sha }}
+          done
+  aggregate-reports:
+    runs-on: ubuntu-latest
+    if: always()
+    needs: [semgrep, trufflehog, zap, docker-build, terraform-security, kubernetes-security, security-gate]
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: security-reports/after
+          pattern: '*report*'
+      - if: always()
+        env:
+          JOB_RESULTS: ${{ toJSON(needs) }}
+        run: |
+          mkdir -p security-reports
+          checks=security-reports/after/checkov-terraform-report
+          for phase in before after; do
+            if [[ -d "$checks/$phase/checkov" ]]; then
+              mkdir -p "security-reports/$phase"
+              mv "$checks/$phase/checkov" "security-reports/$phase/"
+            fi
+          done
+          echo "$JOB_RESULTS" | jq 'map_values(.result)' > security-reports/job-status.json
+          cat security-reports/job-status.json >> "$GITHUB_STEP_SUMMARY"
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: final-security-evidence
+          path: security-reports/

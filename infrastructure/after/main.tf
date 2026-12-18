@@ -20,3 +20,16 @@ provider "aws" {
     }
   }
 }
+
+provider "aws" {
+  alias  = "replica"
+  region = var.replica_aws_region
+
+  default_tags {
+    tags = {
+      Application = var.project_name
+      ManagedBy   = "Terraform"
+      Environment = "classroom"
+    }
+  }
+}

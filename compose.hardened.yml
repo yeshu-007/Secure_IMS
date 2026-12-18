@@ -1,0 +1,103 @@
+name: secure-ims-hardened
+
+x-runtime: &runtime
+  privileged: false
+  cap_drop: [ALL]
+  security_opt: ['no-new-privileges:true']
+  tmpfs:
+    - /tmp:rw,noexec,nosuid,nodev,size=64m,mode=1777
+  pids_limit: 100
+
+services:
+  frontend:
+    <<: *runtime
+    image: secure-ims-frontend:hardened
+    build: ./secure-v2/frontend
+    user: '101:101'
+    read_only: true
+    mem_limit: 128m
+    memswap_limit: 128m
+    cpus: 0.25
+    ports:
+      - '127.0.0.1:${HARDENED_FRONTEND_PORT:-8080}:8080'
+    networks: [frontend-net]
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, 'http://127.0.0.1:8080/api/health']
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  backend:
+    <<: *runtime
+    image: secure-ims-backend:hardened
+    build: ./secure-v2/backend
+    user: '1000:1000'
+    read_only: true
+    mem_limit: 256m
+    memswap_limit: 256m
+    cpus: 0.5
+    expose: ['5000']
+    networks: [frontend-net, database-net]
+    environment:
+      HOST: '0.0.0.0'
+      PORT: '5000'
+      FRONTEND_ORIGIN: 'http://127.0.0.1:${HARDENED_FRONTEND_PORT:-8080}'
+      JWT_SECRET_FILE: /run/secrets/jwt_secret
+      MONGO_URI_FILE: /run/secrets/mongo_uri
+    secrets: [jwt_secret, mongo_uri]
+    depends_on:
+      mongo:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:5000/api/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 3s
+      start_period: 35s
+      retries: 5
+
+  mongo:
+    <<: *runtime
+    image: mongo:7
+    user: '999:999'
+    mem_limit: 768m
+    memswap_limit: 768m
+    cpus: 0.75
+    pids_limit: 200
+    networks: [database-net]
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: imsadmin
+      MONGO_INITDB_ROOT_PASSWORD_FILE: /run/secrets/mongo_root_password
+    secrets: [mongo_root_password, mongo_app_password]
+    volumes:
+      - mongo-hardened-data:/data/db
+      - mongo-hardened-config:/data/configdb
+      - ./secure-v2/mongo/init-app.js:/docker-entrypoint-initdb.d/init-app.js:ro
+    healthcheck:
+      # The init daemon listens on loopback only. Wait for authenticated connections on the service address.
+      test: [CMD, mongosh, --quiet, --norc, --host, mongo, --eval, "const app = db.getSiblingDB('ims'); app.auth('imsapp', require('node:fs').readFileSync('/run/secrets/mongo_app_password', 'utf8').trim()); quit(app.runCommand({connectionStatus: 1}).authInfo.authenticatedUsers.some(u => u.user === 'imsapp' && u.db === 'ims') ? 0 : 1)"]
+      interval: 5s
+      timeout: 5s
+      start_period: 30s
+      retries: 20
+
+networks:
+  frontend-net: {}
+  database-net:
+    internal: true
+
+volumes:
+  mongo-hardened-data:
+  mongo-hardened-config:
+
+secrets:
+  jwt_secret:
+    file: ./secrets/hardened/jwt_secret.txt
+  mongo_uri:
+    file: ./secrets/hardened/mongo_uri.txt
+  mongo_root_password:
+    file: ./secrets/hardened/mongo_root_password.txt
+  mongo_app_password:
+    file: ./secrets/hardened/mongo_app_password.txt

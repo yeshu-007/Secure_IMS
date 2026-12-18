@@ -5,6 +5,28 @@ resource "aws_vpc" "ims" {
   tags                 = { Name = "${var.project_name}-vpc" }
 }
 
+resource "aws_default_security_group" "ims" {
+  vpc_id  = aws_vpc.ims.id
+  ingress = []
+  egress  = []
+}
+
+resource "aws_cloudwatch_log_group" "vpc_flow" {
+  name              = "/aws/vpc/flow-logs/${var.project_name}"
+  retention_in_days = 365
+  kms_key_id        = var.flow_log_kms_key_arn
+}
+
+resource "aws_flow_log" "ims" {
+  vpc_id               = aws_vpc.ims.id
+  traffic_type         = "ALL"
+  log_destination_type = "cloud-watch-logs"
+  log_destination      = aws_cloudwatch_log_group.vpc_flow.arn
+  iam_role_arn         = aws_iam_role.vpc_flow.arn
+
+  depends_on = [aws_iam_role_policy.vpc_flow]
+}
+
 resource "aws_subnet" "public" {
   vpc_id                  = aws_vpc.ims.id
   cidr_block              = cidrsubnet(var.vpc_cidr, 8, 1)

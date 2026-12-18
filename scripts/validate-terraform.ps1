@@ -3,21 +3,21 @@ $PSNativeCommandUseErrorActionPreference = $false
 $root = Split-Path -Parent $PSScriptRoot
 Push-Location $root
 try {
-    $reports = 'security-reports/terraform'
+    $reports = 'security-reports/after/terraform'
     New-Item -ItemType Directory -Force $reports | Out-Null
 
     terraform -version | Set-Content -Encoding utf8 "$reports/version.txt"
-    terraform -chdir=infrastructure/terraform init -backend=false -input=false -no-color
+    terraform -chdir=infrastructure/after init -backend=false -input=false -no-color
     $initExit = $LASTEXITCODE
-    terraform -chdir=infrastructure/terraform fmt -recursive
+    terraform -chdir=infrastructure/after fmt -recursive
     $formatExit = $LASTEXITCODE
-    terraform -chdir=infrastructure/terraform validate -no-color
+    terraform -chdir=infrastructure/after validate -no-color
     $textExit = $LASTEXITCODE
 
-    terraform -chdir=infrastructure/terraform validate -json |
+    terraform -chdir=infrastructure/after validate -json |
         Set-Content -Encoding utf8 "$reports/validation.json"
     $validationExit = $LASTEXITCODE
-    terraform -chdir=infrastructure/terraform providers -no-color |
+    terraform -chdir=infrastructure/after providers -no-color |
         Set-Content -Encoding utf8 "$reports/providers.txt"
     $providersExit = $LASTEXITCODE
 

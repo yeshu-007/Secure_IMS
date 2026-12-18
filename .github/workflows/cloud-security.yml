@@ -1,0 +1,48 @@
+name: AWS Cloud Security Assessment
+on:
+  workflow_dispatch:
+    inputs:
+      phase:
+        description: AWS audit snapshot
+        required: true
+        type: choice
+        options: [before, after]
+      region:
+        description: AWS region
+        type: choice
+        options: [ap-south-1, ap-south-2, ap-southeast-1]
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  prowler:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      REGION: ${{ inputs.region }}
+      REPORTS: security-reports/${{ inputs.phase }}/prowler
+    environment: cloud-security
+    steps:
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python -m pip install prowler
+      - name: Check audit role configuration
+        if: vars.AWS_ROLE_ARN == ''
+        run: |
+          echo '::error::Set AWS_ROLE_ARN in the cloud-security environment for GitHub OIDC.'
+          exit 1
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ inputs.region }}
+          mask-aws-account-id: true
+      - run: aws sts get-caller-identity > /dev/null
+      - run: prowler aws -f "$REGION" -M csv html json-ocsf -o "$REPORTS"
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: prowler-cloud-report
+          path: ${{ env.REPORTS }}/
+          retention-days: 1
+          if-no-files-found: error

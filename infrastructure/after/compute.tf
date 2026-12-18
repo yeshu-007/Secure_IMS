@@ -1,10 +1,12 @@
 resource "aws_instance" "ims" {
   ami                         = var.ami_id
   instance_type               = var.instance_type
+  iam_instance_profile        = aws_iam_instance_profile.app.name
   subnet_id                   = aws_subnet.private.id
-  vpc_security_group_ids      = [aws_security_group.app.id]
+  vpc_security_group_ids      = [aws_security_group.ems_backend.id]
   associate_public_ip_address = false
   monitoring                  = true
+  ebs_optimized               = true
 
   root_block_device {
     volume_type = "gp3"

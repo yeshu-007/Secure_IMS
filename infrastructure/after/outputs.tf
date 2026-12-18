@@ -15,7 +15,7 @@ output "instance_id" {
 }
 
 output "security_group_id" {
-  value = aws_security_group.app.id
+  value = aws_security_group.ems_backend.id
 }
 
 output "storage_bucket" {

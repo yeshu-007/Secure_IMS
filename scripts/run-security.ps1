@@ -4,7 +4,7 @@ Set-Location (Split-Path -Parent $PSScriptRoot)
 
 function Invoke-Logged {
     param([string]$Name, [scriptblock]$Command)
-    $directory = Join-Path 'security-reports' $Name
+    $directory = Join-Path 'security-reports/after' $Name
     New-Item -ItemType Directory -Force $directory | Out-Null
     $global:LASTEXITCODE = 0
     try {
@@ -22,11 +22,13 @@ function Invoke-Logged {
 $previousMetrics = $env:SEMGREP_SEND_METRICS
 $env:SEMGREP_SEND_METRICS = 'off'
 $semgrep = Invoke-Logged semgrep {
-    semgrep scan --config auto --config secure-v2/semgrep-rules --strict `
+    semgrep scan --config p/javascript --config secure-v2/semgrep-rules --strict `
         --exclude node_modules --exclude dist --exclude build --exclude '.*env*' `
-        --json-output security-reports/semgrep/semgrep-report.json `
-        --text-output security-reports/semgrep/semgrep-report.txt `
+        --json-output security-reports/after/semgrep/semgrep-report.json `
+        --text-output security-reports/after/semgrep/semgrep-report.txt `
         secure-v2/frontend secure-v2/backend
+    if ($LASTEXITCODE -ne 0) { return }
+    python scripts/check-semgrep.py security-reports/after/semgrep/semgrep-report.json
 }
 $env:SEMGREP_SEND_METRICS = $previousMetrics
 $terraform = Invoke-Logged terraform { & "$PSScriptRoot/validate-terraform.ps1" }
@@ -60,8 +62,8 @@ try {
         docker @composeOptions ps
     }
     $zap = Invoke-Logged zap {
-        if ($docker -ne 0) { throw 'The isolated Compose application could not start. See security-reports/docker/execution.txt.' }
-        $folder = (Resolve-Path security-reports/zap).Path
+        if ($docker -ne 0) { throw 'The isolated Compose application could not start. See security-reports/after/docker/execution.txt.' }
+        $folder = (Resolve-Path security-reports/after/zap).Path
         Copy-Item .github/zap-baseline.conf (Join-Path $folder 'baseline.conf')
         docker run --rm --network "${project}_default" `
             --mount "type=bind,src=$folder,dst=/zap/wrk" ghcr.io/zaproxy/zaproxy:stable `

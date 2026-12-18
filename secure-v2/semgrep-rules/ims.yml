@@ -7,5 +7,7 @@ rules:
   - id: ims-unscoped-update
     languages: [javascript]
     severity: ERROR
-    message: Enforce ownership.
-    pattern: 'Product.findOneAndUpdate({_id: req.params.id}, ...)'
+    message: Scope inventory updates to the authenticated owner by including createdBy in the filter.
+    patterns:
+      - pattern: 'Product.findOneAndUpdate({_id: $ID, ...}, ...)'
+      - pattern-not: 'Product.findOneAndUpdate({_id: $ID, createdBy: req.user, ...}, ...)'

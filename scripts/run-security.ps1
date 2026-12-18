@@ -28,11 +28,7 @@ $semgrep = Invoke-Logged semgrep {
         --text-output security-reports/after/semgrep/semgrep-report.txt `
         secure-v2/frontend secure-v2/backend
     if ($LASTEXITCODE -ne 0) { return }
-<<<<<<< HEAD
     python scripts/check-semgrep.py security-reports/after/semgrep/semgrep-report.json
-=======
-    python scripts/check-semgrep.py security-reports/semgrep/semgrep-report.json
->>>>>>> 4f202ea3bf6269ea6c6940dc3abfea6aa4458f4d
 }
 $env:SEMGREP_SEND_METRICS = $previousMetrics
 $terraform = Invoke-Logged terraform { & "$PSScriptRoot/validate-terraform.ps1" }
